@@ -1,0 +1,70 @@
+version: '3.8'
+
+services:
+  # 1. Serviço de Mensageria (RabbitMQ)
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    ports:
+      - "5672:5672" # AMQP
+      - "15672:15672" # Gerenciamento
+    environment:
+      RABBITMQ_DEFAULT_USER: user
+      RABBITMQ_DEFAULT_PASS: password
+    networks:
+      - compre-facil-net
+
+  # 2. Banco de Dados (PostgreSQL)
+  postgres:
+    image: postgres:14-alpine
+    container_name: postgres_db
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: payment_db
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - compre-facil-net
+
+  # 3. Microsserviço de Pagamento
+  ms-payment-service:
+    build:
+      context: ./ms-payment-service
+      dockerfile: Dockerfile
+    container_name: ms-payment
+    ports:
+      - "3000:3000"
+    depends_on:
+      - postgres
+      - rabbitmq
+    environment:
+      AMQP_URL: amqp://user:password@rabbitmq
+      DB_HOST: postgres
+      DB_USER: user
+      DB_PASS: password
+      DB_NAME: payment_db
+    networks:
+      - compre-facil-net
+
+  # 4. Microsserviço de Notificação
+  ms-notification-service:
+    build:
+      context: ./ms-notification-service
+      dockerfile: Dockerfile
+    container_name: ms-notification
+    ports:
+      - "3001:3001"
+    depends_on:
+      - rabbitmq
+    environment:
+      AMQP_URL: amqp://user:password@rabbitmq
+    networks:
+      - compre-facil-net
+
+networks:
+  compre-facil-net:
+    driver: bridge
+
+volumes:
+  pgdata:
